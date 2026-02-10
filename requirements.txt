@@ -1,0 +1,6 @@
+mss
+Pillow
+PyQt6
+opencv-python
+numpy
+rapidocr-onnxruntime
