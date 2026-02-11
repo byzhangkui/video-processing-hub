@@ -24,17 +24,28 @@ import threading
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
+def _resolve(path):
+    """Resolve relative path against PROJECT_DIR."""
+    if os.path.isabs(path):
+        return path
+    return os.path.join(PROJECT_DIR, path)
+
+
 def run_capture(args):
+    save_dir = _resolve(args.save_dir)
     cmd = [
         sys.executable,
         os.path.join(PROJECT_DIR, "screenlog", "main.py"),
-        "--save-dir", args.save_dir,
+        "--save-dir", save_dir,
         "--interval", str(args.interval),
     ]
     subprocess.run(cmd)
 
 
 def run_ocr(input_dir, output_file):
+    input_dir = _resolve(input_dir)
+    output_file = _resolve(output_file)
+    os.makedirs(os.path.dirname(output_file), exist_ok=True)
     sys.path.insert(0, PROJECT_DIR)
     from subtitle_grabber.extract_text import main as extract_main
     extract_main(input_dir=input_dir, output_file=output_file)
@@ -61,12 +72,13 @@ def _watch_capture_dir(save_dir, timeout_s, stop_event):
 
 
 def run_process(args):
-    save_dir = args.save_dir
-    output_file = args.output
+    save_dir = _resolve(args.save_dir)
+    output_file = _resolve(args.output)
     interval_ms = args.interval
     timeout_s = (interval_ms * 2) / 1000.0
 
     os.makedirs(save_dir, exist_ok=True)
+    os.makedirs(os.path.dirname(output_file), exist_ok=True)
 
     # Launch capture GUI in subprocess
     cmd = [
@@ -92,6 +104,15 @@ def run_process(args):
         print("Closing capture GUI...")
         capture_proc.terminate()
         capture_proc.wait()
+        time.sleep(0.5)  # let any in-flight file writes finish
+
+    # Remove corrupted (truncated) PNG files
+    for f in glob.glob(os.path.join(save_dir, "*.png")):
+        try:
+            if os.path.getsize(f) < 100:
+                os.remove(f)
+        except OSError:
+            pass
 
     # Run OCR
     print("\nStarting OCR...")
